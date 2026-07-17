@@ -7,6 +7,13 @@ description: "Ingest sources into the Obsidian wiki vault. Reads a source, extra
 
 Read the source. Write the wiki. Cross-reference everything. A single source typically touches 8-15 wiki pages.
 
+> [!key-insight] Linking discipline — earn every edge
+> "Cross-reference everything" means link every concept the note **actually discusses** — not every topically-adjacent page. In Obsidian each `[[link]]` is an undirected graph edge; a link the prose never explains is an *unearned* edge that turns a topic cluster into a hairball. So:
+> - Only add a `[[link]]` where the body engages with the target — prefer weaving it into a sentence over listing it.
+> - A trailing `Related:` line may list **only** notes whose connection is stated in the body. Do NOT add associative "see also" links the body doesn't explain.
+> - Keep provenance (`Source:` / `Built from:`) separate from `Related:`; never leave a `Related:` list wrapping onto a bare continuation line.
+> - Litmus test: if you can't write one clause saying *why* two notes connect, don't link them.
+
 **Syntax standard**: Write all Obsidian Markdown using proper Obsidian Flavored Markdown. Wikilinks as `[[Note Name]]`, callouts as `> [!type] Title`, embeds as `![[file]]`, properties as YAML frontmatter. If the kepano/obsidian-skills plugin is installed, prefer its canonical obsidian-markdown skill for Obsidian syntax reference. Otherwise, follow the guidance in this skill.
 
 ---
