@@ -120,8 +120,11 @@ Trigger: user passes a URL starting with `https://`.
 
 Steps:
 
-1. **Fetch** the page using WebFetch.
-2. **Clean** (optional): if `defuddle` is available (`which defuddle 2>/dev/null`), run `defuddle [url]` to strip ads, nav, and clutter. Typically saves 40-60% tokens. Fall back to raw WebFetch output if not installed.
+1. **Fetch + clean** the page. Prefer, in order:
+   - `skills/defuddle/capture-url.sh [url]` if present — static clean **plus** an automatic headless-chromium render for JS-heavy pages that come back thin. This is the default path; see the `defuddle` skill. If it exits non-zero (thin/empty result), fall back to raw WebFetch rather than filing an empty note.
+   - else `defuddle parse [url] --md` if `defuddle` is on PATH — static clean only.
+   - else raw WebFetch.
+   Cleaning typically saves 40-60% tokens.
 3. **Derive slug** from the URL path (last segment, lowercased, spaces→hyphens, strip query strings).
 4. **Save** to `.raw/articles/[slug]-[YYYY-MM-DD].md` with a frontmatter header:
    ```markdown

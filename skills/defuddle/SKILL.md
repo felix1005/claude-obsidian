@@ -1,6 +1,6 @@
 ---
 name: defuddle
-description: "Strip clutter from web pages before ingesting into the wiki. Removes ads, navigation, headers, footers, and boilerplate: leaving clean readable markdown that saves 40-60% tokens. Triggers on: defuddle, clean this page, strip this url, fetch and clean, clean web content before ingesting, strip ads, remove clutter, clean URL content, readable markdown from URL."
+description: "Strip clutter from web pages before ingesting into the wiki. Removes ads, navigation, headers, footers, and boilerplate: leaving clean readable markdown that saves 40-60% tokens. Auto-renders JS-heavy pages with headless chromium when static fetch comes up empty. Triggers on: defuddle, clean this page, strip this url, fetch and clean, clean web content before ingesting, strip ads, remove clutter, clean URL content, readable markdown from URL."
 allowed-tools: Read Bash
 ---
 
@@ -22,31 +22,41 @@ npm install -g defuddle-cli
 
 Verify: `defuddle --version`
 
+**JS-page fallback (optional).** Static defuddle fetches raw HTML — it can't see content that a SPA / JS-heavy page injects at runtime. If Playwright + chromium are present, `capture-url.sh` (below) automatically renders such pages in a real browser before cleaning. In this deployment both are baked into the image (see `/bootstrap/Dockerfile`); browsers live at the shared `PLAYWRIGHT_BROWSERS_PATH=/ms-playwright`. Without Playwright, capture still works for static pages and simply skips the render step.
+
 ---
 
 ## Usage
 
-### Clean a URL directly
+The CLI is `defuddle parse <source> --md`, where `<source>` is a URL **or** a local HTML file. `--md` (alias `--markdown`) emits markdown; without it you get cleaned HTML.
+
+### Preferred: capture a URL (auto-handles JS pages)
 ```bash
-defuddle https://example.com/article
+skills/defuddle/capture-url.sh https://example.com/article
 ```
-Outputs clean markdown to stdout.
+`capture-url.sh` tries a static `defuddle parse` first; if the result is thin (a JS shell), it renders the DOM with headless chromium and cleans that instead. Clean markdown to stdout; diagnostics to stderr. Tune the render trigger with `DEFUDDLE_MIN_CHARS` (default 300).
+
+### Static only (no JS fallback)
+```bash
+defuddle parse https://example.com/article --md
+```
 
 ### Save to .raw/
 ```bash
-defuddle https://example.com/article > .raw/articles/article-slug-$(date +%Y-%m-%d).md
+skills/defuddle/capture-url.sh https://example.com/article > .raw/articles/article-slug-$(date +%Y-%m-%d).md
 ```
 
 ### Add frontmatter header after saving
-After running defuddle, prepend the source URL and fetch date:
+After capturing, prepend the source URL and fetch date:
 ```bash
 SLUG="article-slug-$(date +%Y-%m-%d)"
-{ echo "---"; echo "source_url: https://example.com/article"; echo "fetched: $(date +%Y-%m-%d)"; echo "---"; echo ""; defuddle https://example.com/article; } > .raw/articles/$SLUG.md
+{ echo "---"; echo "source_url: https://example.com/article"; echo "fetched: $(date +%Y-%m-%d)"; echo "---"; echo ""; \
+  skills/defuddle/capture-url.sh https://example.com/article; } > .raw/articles/$SLUG.md
 ```
 
 ### Clean a local HTML file
 ```bash
-defuddle page.html
+defuddle parse page.html --md
 ```
 
 ---
@@ -57,33 +67,45 @@ defuddle page.html
 - Ingesting a news article, blog post, or documentation page from a URL
 - The page has a lot of surrounding content (most web pages do)
 - You want to stay within token budget on a long article
+- The page is a SPA / JS-rendered app — `capture-url.sh` renders it before cleaning
 
 **Skip defuddle when:**
 - The source is already a clean markdown or PDF file
-- The page is a dashboard, app, or structured data (defuddle expects article-style content)
+- The page is a dashboard or structured data with no article body (defuddle expects article-style content)
 - defuddle is not installed and the article is short enough to process raw
 
 ---
 
 ## Fallback
 
-If defuddle is not installed, check:
+Check availability:
 
 ```bash
 which defuddle 2>/dev/null || echo "not installed"
 ```
 
-If not installed: use WebFetch directly. The content will be less clean but still workable.
+- **defuddle missing:** use WebFetch directly. Less clean, still workable.
+- **defuddle present, Playwright missing:** `capture-url.sh` still cleans static pages; JS-only pages will come back thin — fall back to WebFetch for those.
+- **both present:** `capture-url.sh` handles static and JS pages transparently.
 
 ---
 
 ## Integration with /wiki-ingest
 
-The `/wiki-ingest` skill checks for defuddle automatically when a URL is passed. You do not need to run defuddle manually before ingesting a URL. The ingest skill will call it if available.
+The `/wiki-ingest` skill checks for capture on URL ingestion automatically — you do not need to run it manually. When a URL is passed it calls `skills/defuddle/capture-url.sh <url>` if present (which includes the JS-render fallback), else bare `defuddle parse <url> --md`, else raw WebFetch.
 
 To manually clean a page and save before ingesting:
 1. Run the save command above
 2. Then: `ingest .raw/articles/[slug].md`
+
+---
+
+## Files
+
+| File | Role |
+|------|------|
+| `capture-url.sh` | Preferred entry point. Static defuddle → chromium render fallback → clean markdown. |
+| `render.js` | Headless-chromium renderer (via global Playwright). Prints a page's fully-rendered DOM for defuddle to clean. Invoked by `capture-url.sh`; not usually run directly. |
 
 ---
 
@@ -97,9 +119,9 @@ When working on this skill, apply the 10-principle loop. See [`skills/think/SKIL
 | 2 | OBSERVE (int) | Am I assuming the page has the content the user expects? Verify before extracting. |
 | 3 | LISTEN | Did the user say "the article" (main content only) or "the link" (everything visible)? |
 | 4 | THINK | Strip boilerplate, preserve structure, capture metadata. Quote URLs in shell to avoid injection. |
-| 5 | CONNECT (lat) | How does this domain typically render? Some sites mangle defuddle's heuristics; track those. |
-| 6 | CONNECT (sys) | Shells out to defuddle-cli (kepano); output lands in `.raw/` for wiki-ingest pickup. |
+| 5 | CONNECT (lat) | How does this domain render? Static HTML or JS-injected? Thin static output is the signal to render. |
+| 6 | CONNECT (sys) | Shells out to defuddle-cli (kepano) + Playwright chromium; output lands in `.raw/` for wiki-ingest pickup. |
 | 7 | FEEL | Clean markdown that reads like the original, not boilerplate residue. |
-| 8 | ACCEPT | Some pages don't extract well. Flag and move on; don't force when the heuristic loses. |
+| 8 | ACCEPT | Some pages don't extract well even rendered. Flag and move on; don't force when the heuristic loses. |
 | 9 | CREATE | Markdown to stdout, redirected to `.raw/articles/<slug>-<date>.md`. |
-| 10 | GROW | Extraction failures suggest defuddle-cli upgrade or alternative extractor — track them as backlog. |
+| 10 | GROW | Extraction failures suggest a defuddle-cli upgrade, a render-timeout tweak, or an alternative extractor (trafilatura) — track them as backlog. |
