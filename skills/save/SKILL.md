@@ -93,7 +93,7 @@ The mode router (`python3 scripts/wiki-mode.py route session "<topic>"`) applies
 3. **Determine** note type using the table above.
 4. **Extract** all relevant content from the conversation. Rewrite it in declarative present tense (not "the user asked" but the actual content itself).
 5. **Create** the note in `<destination-root>/<chosen-folder>/<title>.md` (per Step 0). Full frontmatter. If a note with the same path already exists, ASK before overwriting.
-6. **Collect links**: identify any wiki pages mentioned in the conversation. Add them to `related` in frontmatter.
+6. **Collect links**: identify wiki pages the note **actually engages with** (not merely name-dropped). Add them to `related` in frontmatter. Skip associative "see also" links whose connection isn't explained in the body — every link is an Obsidian graph edge, and unearned edges clutter the graph.
 7. **Update** `wiki/index.md`. Add the new entry at the top of the relevant section.
 8. **Append** to `wiki/log.md`. New entry at the TOP:
    ```
